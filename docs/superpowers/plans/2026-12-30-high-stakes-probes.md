@@ -191,7 +191,8 @@ def test_diff_of_means_direction():
 - [ ] **Step 3:** Train seeds 0-4. Run difference of means at the selected setting, and the shuffled-label control. Expected for the control: validation AUROC between 0.4 and 0.6; otherwise stop and look for leakage.
 - [ ] **Step 4:** After the selection is saved, score all five test sets. Show AUROC with intervals and TPR at 1% FPR beside TF-IDF and difference of means. Also show the best validation-chosen layer for the other position, so last token and mean can be compared.
 - [ ] **Step 5:** Show the most confident mistakes on Anthropic HH and mental health, and discuss whether the probe or the GPT-4o label looks wrong.
-- [ ] **Step 6:** Execute, write the interpretation cells, commit: `Add notebook 2: linear probe`
+- [ ] **Step 6 (extra, after the main results):** Ask Qwen directly. Wrap each request in a question with a one-word answer, High or Low. The score is the "High" logit minus the "Low" logit at the last token, so no text is generated. Try 3 wordings on validation, keep the best, then score the test sets (about 45 minutes of GPU time) and save to `results/asked.json`. Compare with the probe using paired bootstrap intervals.
+- [ ] **Step 7:** Execute, write the interpretation cells, commit: `Add notebook 2: linear probe`
 
 ### Task 6: Notebook 3, the MLP probe and comparison
 

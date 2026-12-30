@@ -124,6 +124,14 @@ bootstrap intervals on the difference above zero. Then we adapt the test from
 [False Sense of Security](https://arxiv.org/abs/2509.03888): keep a request's sentence
 structure, swap out what makes it high-stakes, and check that the probe changes its answer.
 
+## Ideas for later
+
+- **Ask the model directly:** show Qwen each request, ask whether it is high-stakes, and compare
+  the scores of its two possible answer words. If the probe beats this, the model represents more
+  than it can say. This is an extra section at the end of notebook 2 and does not block it.
+- **A bigger model:** if the probes do poorly, repeat with Qwen2.5-3B-Instruct to see whether the
+  probe or the model is the limit.
+
 ## Left to the builder
 
 Learning rates, batch sizes, plot styling, and the environment setup (a new one, separate
