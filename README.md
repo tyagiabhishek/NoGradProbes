@@ -9,6 +9,14 @@ Phase 1 trains probes the normal way, as a baseline for the no-gradient experime
 2. Linear probe (coming next)
 3. MLP probe (planned)
 
+The saved activations (2.6 GB) are on Hugging Face:
+[leo7279/NoGradProbes-activations](https://huggingface.co/datasets/leo7279/NoGradProbes-activations).
+To skip the 70-minute extraction, download them into `artifacts/`:
+
+```bash
+hf download leo7279/NoGradProbes-activations --repo-type dataset --local-dir artifacts
+```
+
 ## Related work
 
 Having an LLM read and write network weights directly, instead of using gradient
