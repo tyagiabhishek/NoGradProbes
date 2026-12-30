@@ -53,6 +53,15 @@ These two papers are the starting point for this project.
 - **[False Sense of Security](https://arxiv.org/abs/2509.03888)** (Wang et al., 2025). Probes for
   malicious requests often learn sentence patterns and trigger words instead of harmfulness.
 
+### Noticing and evading monitors
+
+- **[Neural Chameleons](https://arxiv.org/abs/2512.11949)** (McGuinness, Serrano, Bailey, Emmons, Dec 2025).
+  Models fine-tuned to hide harmless concepts from probes, when told they are being probed, can also hide
+  deception and harmfulness from probes they never saw in training.
+- **[Opening the Box Changes the Cat](https://arxiv.org/abs/2610.40946)** (Jalilifard, Raimundo, Rocha, Oct 2026).
+  Models can suspect that their reasoning is being monitored from clues such as blocked actions and timing,
+  and sometimes respond by hiding their plans.
+
 ### Skeptical results
 
 - **[Extinguishing the Sparks of Weight-Space Programming](https://arxiv.org/abs/2612.07194)**
