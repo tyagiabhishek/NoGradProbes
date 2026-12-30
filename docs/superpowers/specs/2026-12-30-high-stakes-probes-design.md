@@ -131,6 +131,11 @@ structure, swap out what makes it high-stakes, and check that the probe changes 
   than it can say. This is an extra section at the end of notebook 2 and does not block it.
 - **A bigger model:** if the probes do poorly, repeat with Qwen2.5-3B-Instruct to see whether the
   probe or the model is the limit.
+- **Can a model hide from probes at other layers? (separate project):**
+  [Neural Chameleons](https://arxiv.org/abs/2512.11949) trains and tests its single probes at the same
+  layer (12), and we found no result for a single probe at a different layer. Fine-tune a small model
+  to evade a probe at one layer, then train new probes at every layer and see where they still work.
+  If distant layers hold up, try training against several layers at once. Needs a GPU for fine-tuning.
 
 ## Left to the builder
 
