@@ -30,6 +30,8 @@ These two papers are the starting point for this project.
 - **[Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/)**
   (Takehi, Teoh, Zhang, Khattab; MIT CSAIL, Nov 2026). The post that introduced the term.
   GPT-6 Astra edits 0.016% of Qwen3.5-0.8B's weights and MATH-500 goes from 7.9% to 48.1%.
+  A later re-test suggests much of this gain comes from avoiding endless repetition
+  (see *When Agents Can Rewrite Model Weights* below).
 - **[Same Fix, Different Weights: Replicating Weight-Space Programming with Claude](https://arxiv.org/abs/2611.20953)**
   (Kundu, Nov 2026). Independent replication with Claude Opus 5.5: MATH-500 goes from 6.7% to
   58.1% using 50 forward passes over practice problems. The same approach did not help Gemma 3 270M.
@@ -64,6 +66,11 @@ These two papers are the starting point for this project.
 
 ### Skeptical results
 
+- **[When Agents Can Rewrite Model Weights](https://arxiv.org/abs/2612.44245)**
+  (Sun, Xu, Chen, Zhao, Dec 2026). Re-tests the *Sparks* edit. The unedited model often repeats itself
+  until it runs out of tokens. Retrying those cut-off answers with thinking turned off brings it to 50.0%
+  on MATH-500, against 51.1% for the edited model. The edited model still leads this retry method by 8.6
+  points on GSM8K and 5.3 on IFEval. The paper also reports strong gradient-free edits on other tasks.
 - **[Extinguishing the Sparks of Weight-Space Programming](https://arxiv.org/abs/2612.07194)**
   (Srivastava, Nandwani). Recognizable weight patterns can produce confident but wrong
   readings. Argues for counterfactual controls and comparisons with matched information access.
