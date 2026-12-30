@@ -1,2 +1,48 @@
 # NoGradProbes
 Can frontier models set linear probe weights directly, without gradient descent? A learning-focused AI safety experiment.
+
+
+## Related work
+
+Having an LLM read and write network weights directly, instead of using gradient
+descent, is called **weight-space programming (WSP)**. The notes below come from
+the original post and the paper abstracts. Most of these are recent preprints.
+
+### Inspiration
+
+These two papers are the starting point for this project.
+
+- **[Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/)**
+  (Takehi, Teoh, Zhang, Khattab; MIT CSAIL, Nov 2026). The post that introduced the term.
+  GPT-6 Astra edits 0.016% of Qwen3.5-0.8B's weights and MATH-500 goes from 7.9% to 48.1%.
+- **[Same Fix, Different Weights: Replicating Weight-Space Programming with Claude](https://arxiv.org/abs/2611.20953)**
+  (Kundu, Nov 2026). Independent replication with Claude Opus 5.5: MATH-500 goes from 6.7% to
+  58.1% using 50 forward passes over practice problems. The same approach did not help Gemma 3 270M.
+
+### Extending language models
+
+- **[Don't Train It, Write It](https://arxiv.org/abs/2611.28483)**
+  (Quintero, Hardy, Domingue, Nov 2026). A coding agent writes new modules into pretrained
+  models without backpropagation. Qwen2.5-1.5B-Instruct's BIG-Bench Hard score goes from 20 to 83.
+
+### Closest to this project
+
+- **[Can an LLM Write a Medical Classifier's Weights?](https://arxiv.org/abs/2612.08165)**
+  (Hindi et al., Dec 2026). Includes LLM-written heads on a frozen ResNet-50, which is
+  close to a linear probe. They beat a mechanical selection rule but not a trained probe.
+
+### Probes
+
+- **[Detecting High-Stakes Interactions with Activation Probes](https://arxiv.org/abs/2506.10805)**
+  (NeurIPS 2025). Source of the Phase 1 dataset: train on synthetic requests, test on real conversations.
+- **[False Sense of Security](https://arxiv.org/abs/2509.03888)** (Wang et al., 2025). Probes for
+  malicious requests often learn sentence patterns and trigger words instead of harmfulness.
+
+### Skeptical results
+
+- **[Extinguishing the Sparks of Weight-Space Programming](https://arxiv.org/abs/2612.07194)**
+  (Srivastava, Nandwani). Recognizable weight patterns can produce confident but wrong
+  readings. Argues for counterfactual controls and comparisons with matched information access.
+- **[Can an LLM Actually Reason and Program about Neural Network's Weights...?](https://arxiv.org/abs/2611.08070)**
+  (Ahmed, Nov 2026). Finds that Claude Opus 5.5's zero-shot weight reading is better described
+  as local arithmetic plus dataset priors than as tracing how the network computes.
