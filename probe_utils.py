@@ -1,5 +1,6 @@
 """Shared code for the NoGradProbes notebooks. Each piece is explained in a notebook first."""
 
+import copy
 import json
 from pathlib import Path
 
@@ -8,6 +9,8 @@ import torch
 from datasets import load_dataset
 from sklearn.metrics import roc_auc_score, roc_curve
 from sklearn.model_selection import GroupShuffleSplit
+from torch import nn
+from torch.nn.functional import binary_cross_entropy_with_logits as bce
 from tqdm.auto import tqdm
 
 # ---------------------------------------------------------------- Data
@@ -191,3 +194,83 @@ def load_activations(name, position, layer):
     folder = ACTIVATIONS / name
     X = np.load(folder / f"{position}_L{layer:02d}.npy").astype(np.float32)
     return X, np.load(folder / "labels.npy")
+
+
+# ---------------------------------------------------------------- Probes
+
+
+class LinearProbe(nn.Module):
+    """One weight per activation number, plus a bias. Inputs are standardized inside."""
+
+    def __init__(self, d):
+        super().__init__()
+        self.register_buffer("mu", torch.zeros(d))
+        self.register_buffer("sd", torch.ones(d))
+        self.net = nn.Linear(d, 1)
+
+    def forward(self, x):
+        return self.net((x - self.mu) / self.sd).squeeze(-1)
+
+
+class MLPProbe(LinearProbe):
+    """d -> 128 -> 16 -> 1 with ReLU between layers."""
+
+    def __init__(self, d, hidden=(128, 16)):
+        super().__init__(d)
+        sizes, layers = [d, *hidden], []
+        for a, b in zip(sizes, sizes[1:]):
+            layers += [nn.Linear(a, b), nn.ReLU()]
+        self.net = nn.Sequential(*layers, nn.Linear(sizes[-1], 1))
+
+
+def make_probe(kind, d, seed):
+    """Build a probe whose random starting weights depend only on the seed."""
+    torch.manual_seed(seed)
+    return {"linear": LinearProbe, "mlp": MLPProbe}[kind](d)
+
+
+def train_probe(probe, Xtr, ytr, Xva, yva, lr=1e-3, weight_decay=1e-2, batch_size=128,
+                max_epochs=100, patience=10, seed=0):
+    """Train with AdamW and stop once validation loss hasn't improved for `patience` epochs.
+
+    The probe ends up with the weights from its best epoch. Runs on the CPU, which suits
+    models this small.
+    """
+    Xtr, Xva = torch.as_tensor(Xtr).float(), torch.as_tensor(Xva).float()
+    ytr, yva = torch.as_tensor(ytr).float(), torch.as_tensor(yva).float()
+    probe.mu.copy_(Xtr.mean(0))
+    probe.sd.copy_(Xtr.std(0, correction=0).clamp(min=1e-6))
+
+    opt = torch.optim.AdamW(probe.parameters(), lr=lr, weight_decay=weight_decay)
+    order = torch.Generator().manual_seed(seed)
+    log, best = {"train_loss": [], "val_loss": [], "best_epoch": 0}, None
+    for epoch in range(max_epochs):
+        total = 0.0
+        for idx in torch.randperm(len(Xtr), generator=order).split(batch_size):
+            loss = bce(probe(Xtr[idx]), ytr[idx])
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            total += loss.item() * len(idx)
+        log["train_loss"].append(total / len(Xtr))
+        with torch.no_grad():
+            log["val_loss"].append(bce(probe(Xva), yva).item())
+        if best is None or log["val_loss"][-1] < log["val_loss"][log["best_epoch"]]:
+            log["best_epoch"], best = epoch, copy.deepcopy(probe.state_dict())
+        elif epoch - log["best_epoch"] >= patience:
+            break
+    probe.load_state_dict(best)
+    return log
+
+
+@torch.no_grad()
+def predict(probe, X):
+    """Logits: above 0 means the probe leans towards high-stakes."""
+    return probe(torch.as_tensor(X).float()).numpy()
+
+
+def diff_of_means(X, y):
+    """A probe with no training: point from the low-stakes average to the high-stakes one."""
+    hi, lo = X[y == 1].mean(0), X[y == 0].mean(0)
+    w = hi - lo
+    return w, float(-w @ (hi + lo) / 2)
