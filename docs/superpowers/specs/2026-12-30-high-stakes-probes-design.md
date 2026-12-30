@@ -70,6 +70,19 @@ one layer at a time.
 Inputs are standardized with training-set statistics. Both use binary cross-entropy, AdamW
 and early stopping on validation loss, with 5 random seeds.
 
+**Order of averaging (notebook 3).** For the linear probe, averaging activations and then
+probing gives the same score as probing each token and averaging the scores. For the MLP it
+does not, because of ReLU, so we compare both:
+
+- **Average first:** average the activations, then run the MLP once. Uses the saved files.
+- **Probe first:** run the MLP on every token, then average the token scores (before any
+  sigmoid) into one score per request. The loss uses that one score and the request's label,
+  so single tokens are never labeled high-stakes.
+
+Probe first needs activations for every token. We save them for one layer only, the MLP's best
+layer for average first on validation: about 9 GB for all sets, against about 260 GB for all layers. The
+first token is left out here too.
+
 **Baselines:** prompt length alone (it scores 0.90 AUROC on mental health and 0.82 on
 medical), TF-IDF with logistic regression (words only), and difference of means (a
 linear probe without gradient descent). **Control:** the linear probe trained on shuffled

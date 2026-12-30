@@ -201,8 +201,14 @@ def test_diff_of_means_direction():
 
 - [ ] **Step 1:** Write the lesson: what a hidden layer adds, using the XOR example; why ReLU is needed; why 128 -> 16 rather than 16 -> 128; the parameter count worked out layer by layer.
 - [ ] **Step 2:** Give the MLP its own layer, position and lr/weight-decay search on validation, using the same grid as the linear probe so the comparison is fair.
+- [ ] **Step 2b (added at the user's request):** Compare average first with probe first, as described in the spec.
+  - Add `extract_tokens(model, tokenizer, prompts, layer) -> tuple[np.ndarray, np.ndarray]` to `probe_utils.py`: float16 `(total_tokens, d_model)` without each prompt's first token, and `offsets` of length `n_prompts + 1`. Stop the forward pass after `layer` to save time. Save to `artifacts/tokens/{name}/`.
+  - Test: averaging each prompt's rows matches `extract(...)["mean"]` at that layer.
+  - Test: for `LinearProbe`, averaging token logits equals the logit of the averaged activation. For `MLPProbe`, the two differ.
+  - Train probe first with the same MLP shape, seeds and lr/weight-decay grid. Check free disk space before saving, and load tokens in batches so memory stays under 16 GB.
+  - The layer was chosen for average first, which slightly favors it. Say so in the notebook.
 - [ ] **Step 3:** Show overfitting: training and validation loss with early stopping turned off, using 500 training examples and then all of them.
-- [ ] **Step 4:** Train seeds 0-4, then score the test sets. Report MLP minus linear AUROC per test set, with paired bootstrap intervals.
+- [ ] **Step 4:** Train seeds 0-4 for both MLP versions, then score the test sets. Report each MLP minus linear AUROC, and probe first minus average first, per test set, with paired bootstrap intervals.
 - [ ] **Step 5:** Apply the spec's "good results" check: take the probe with the higher validation AUROC; its AUROC minus TF-IDF's must have an interval above zero on all four real test sets. Report pass or fail as it comes out.
 - [ ] **Step 6:** Execute, write the interpretation cells, and add the results table and setup instructions to the README.
 - [ ] **Step 7:** Run `pytest tests/ -v`, then execute notebooks 2 and 3 again from saved activations. Expected: all pass, and AUROCs within 0.01 of the first run. Commit: `Add notebook 3 and Phase 1 results`
