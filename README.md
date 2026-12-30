@@ -6,8 +6,8 @@ Can frontier models set linear probe weights directly, without gradient descent?
 Phase 1 trains probes the normal way, as a baseline for the no-gradient experiments.
 
 1. [Data and activations](01_data_and_activations.ipynb): the dataset, simple baselines, and reading activations from Qwen2.5-1.5B
-2. Linear probe (coming next)
-3. MLP probe (planned)
+2. [Linear probe](02_linear_probe.ipynb): gradient descent by hand, choosing a layer, difference of means, real-data tests, and asking the model directly
+3. MLP probe (coming next)
 
 The saved activations (2.6 GB) are on Hugging Face:
 [leo7279/NoGradProbes-activations](https://huggingface.co/datasets/leo7279/NoGradProbes-activations).
