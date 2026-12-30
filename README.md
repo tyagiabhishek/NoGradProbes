@@ -1,6 +1,13 @@
 # NoGradProbes
 Can frontier models set linear probe weights directly, without gradient descent? A learning-focused AI safety experiment.
 
+## Notebooks
+
+Phase 1 trains probes the normal way, as a baseline for the no-gradient experiments.
+
+1. [Data and activations](01_data_and_activations.ipynb): the dataset, simple baselines, and reading activations from Qwen2.5-1.5B
+2. Linear probe (coming next)
+3. MLP probe (planned)
 
 ## Related work
 
