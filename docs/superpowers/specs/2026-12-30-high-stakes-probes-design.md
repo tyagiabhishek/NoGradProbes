@@ -41,6 +41,8 @@ All are balanced 50/50. Details that matter:
   prompts never land on both sides.
 - Training prompts are plain text; the four real test sets are JSON lists of chat messages.
   Both go through the Qwen chat template, with plain text as one user message.
+  Final assistant replies are dropped, so only the request is probed. Labels were given for the
+  full conversation, so scores are not directly comparable with the paper.
 - Some conversations exceed 3,000 tokens. Batches are grouped by length and nothing is truncated.
 - Labels come from GPT-4o, so scores measure agreement with GPT-4o, not ground truth.
 
@@ -50,7 +52,9 @@ Qwen2.5-1.5B-Instruct (28 layers, 1,536-dimensional activations), frozen, in flo
 One pass over the data saves two vectors per layer for every request:
 
 - **Last token:** the final prompt token, from which the first response token is predicted.
-- **Mean:** the average over all prompt tokens.
+- **Mean:** the average over all prompt tokens except the first. The first token's activation
+  is about 200 times larger than the rest and identical for every prompt, so including it
+  would mostly encode prompt length.
 
 The paper reports that last-token probes consistently perform poorly, so we measure both
 instead of assuming. Saving all layers takes about 2.6 GB on disk (gitignored). Probes load
@@ -66,7 +70,8 @@ one layer at a time.
 Inputs are standardized with training-set statistics. Both use binary cross-entropy, AdamW
 and early stopping on validation loss, with 5 random seeds.
 
-**Baselines:** TF-IDF with logistic regression (words only), and difference of means (a
+**Baselines:** prompt length alone (it scores 0.90 AUROC on mental health and 0.82 on
+medical), TF-IDF with logistic regression (words only), and difference of means (a
 linear probe without gradient descent). **Control:** the linear probe trained on shuffled
 labels, which should score about 0.5 AUROC.
 
@@ -101,7 +106,7 @@ New ideas are written out in the notebook. Only code already explained moves to 
 
 ## Next, if results are good
 
-"Good" means the best probe beats the word-only baseline on all four real test sets, with
+"Good" means the best probe beats both the word-only and length baselines on all four real test sets, with
 bootstrap intervals on the difference above zero. Then we adapt the test from
 [False Sense of Security](https://arxiv.org/abs/2509.03888): keep a request's sentence
 structure, swap out what makes it high-stakes, and check that the probe changes its answer.

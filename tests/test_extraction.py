@@ -17,7 +17,7 @@ def tiny():
 
 
 def test_batched_matches_one_at_a_time(tiny):
-    prompts = ["short", "a much longer prompt " * 20, "medium length prompt here"]
+    prompts = ["short prompt", "a much longer prompt " * 20, "medium length prompt here"]
     together = extract(*tiny, prompts)
     for i, p in enumerate(prompts):
         alone = extract(*tiny, [p])
@@ -26,7 +26,7 @@ def test_batched_matches_one_at_a_time(tiny):
 
 
 def test_order_survives_when_prompts_span_several_batches(tiny):
-    prompts = [f"{i} " * n for i, n in enumerate([30, 2, 25, 4, 18, 1])]
+    prompts = [f"{i} " * n for i, n in enumerate([30, 3, 25, 4, 18, 2])]
     np.testing.assert_allclose(
         extract(*tiny, prompts, max_batch_tokens=40)["last"],
         extract(*tiny, prompts, max_batch_tokens=10_000)["last"],
@@ -41,7 +41,12 @@ def test_pooling_matches_hidden_states(tiny):
         want = model.model(**ids, output_hidden_states=True).hidden_states[1][0]
     got = extract(model, tok, ["hello there my friend"])
     np.testing.assert_allclose(got["last"][0, 0], want[-1], atol=1e-2)
-    np.testing.assert_allclose(got["mean"][0, 0], want.mean(0), atol=1e-2)
+    np.testing.assert_allclose(got["mean"][0, 0], want[1:].mean(0), atol=1e-2)
+
+
+def test_mean_of_a_one_token_prompt_is_refused(tiny):
+    with pytest.raises(ValueError):
+        extract(*tiny, ["a"])
 
 
 def test_non_finite_activations_raise_and_hooks_are_removed(tiny):
@@ -52,7 +57,7 @@ def test_non_finite_activations_raise_and_hooks_are_removed(tiny):
     count = lambda: [len(layer._forward_hooks) for layer in model.model.layers]
     before = count()
     with pytest.raises(FloatingPointError):
-        extract(model, tiny[1], ["hello"])
+        extract(model, tiny[1], ["hello there"])
     assert count() == before
 
 

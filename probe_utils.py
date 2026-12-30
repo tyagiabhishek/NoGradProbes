@@ -128,10 +128,12 @@ def extract(model, tokenizer, prompts, max_batch_tokens=2048, progress=False):
     """Run the model once per prompt and keep two vectors per layer.
 
     Returns {"last", "mean"}, each a float16 array (n_prompts, n_layers, d_model),
-    in the same order as `prompts`.
+    in the same order as `prompts`. "mean" leaves out each prompt's first token.
     """
     layers, device = model.model.layers, model.device
     ids = tokenizer(prompts, add_special_tokens=False)["input_ids"]
+    if min(len(x) for x in ids) < 2:
+        raise ValueError("Every prompt needs at least 2 tokens, because the mean skips the first")
     shape = (len(prompts), len(layers), model.config.hidden_size)
     out = {p: np.zeros(shape, dtype=np.float16) for p in POSITIONS}
     state = {}  # what the hooks need to know about the current batch
@@ -142,7 +144,10 @@ def extract(model, tokenizer, prompts, max_batch_tokens=2048, progress=False):
             mask, lengths = state["mask"], state["lengths"]
             rows = torch.arange(h.shape[0], device=device)
             state["last"][layer] = h[rows, lengths - 1]
-            state["mean"][layer] = (h * mask[..., None]).sum(1) / lengths[:, None]
+            # Skip token 0: it is the same huge vector for every prompt, so averaging it in
+            # would mostly encode prompt length (see notebook 1).
+            total = (h[:, 1:] * mask[:, 1:, None]).sum(1)
+            state["mean"][layer] = total / (lengths[:, None] - 1)
         return hook
 
     handles = [layer.register_forward_hook(make_hook(i)) for i, layer in enumerate(layers)]
