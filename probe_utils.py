@@ -27,6 +27,13 @@ SPLITS = {
     "mental_health": ("mental_health_balanced", "test"),
 }
 
+# extra labeled examples for tuning on real data; mental health has none
+DEV_SPLITS = {
+    "anthropic_hh_dev": ("anthropic_hh_balanced", "validation"),
+    "toolace_dev": ("toolace_balanced", "validation"),
+    "mt_dev": ("mt_balanced", "validation"),
+}
+
 
 def to_messages(raw):
     """Turn a dataset row into chat messages. Plain text becomes one user message."""
@@ -55,7 +62,7 @@ def load_split(name):
 
     Final assistant replies are dropped: we probe the request, before any answer exists.
     """
-    config, split = SPLITS[name]
+    config, split = {**SPLITS, **DEV_SPLITS}[name]
     ds = load_dataset(DATASET, config, split=split)
     unknown = set(ds["labels"]) - {"high-stakes", "low-stakes"}
     if unknown:
@@ -81,6 +88,15 @@ def tpr_at_fpr(y, scores, max_fpr=0.01):
     """Best true-positive rate among thresholds whose false-positive rate is <= max_fpr."""
     fpr, tpr, _ = roc_curve(y, scores, drop_intermediate=False)
     return float(tpr[fpr <= max_fpr].max())
+
+
+def best_cutoff(y, scores):
+    """The cutoff with the highest accuracy when `score > cutoff` means high-stakes."""
+    y, values = np.asarray(y), np.unique(scores)
+    middle = (values[:-1] + values[1:]) / 2
+    options = np.concatenate([[values[0] - 1], middle, [values[-1] + 1]])
+    accuracy = [((scores > c) == y).mean() for c in options]
+    return float(options[int(np.argmax(accuracy))])
 
 
 def bootstrap_auroc(y, scores, other=None, n=2000, seed=0):

@@ -1,6 +1,11 @@
 import json
 
-from probe_utils import bootstrap_auroc, drop_final_reply, grouped_split, to_messages, tpr_at_fpr
+import numpy as np
+
+from probe_utils import (
+    DEV_SPLITS, SPLITS, best_cutoff, bootstrap_auroc, drop_final_reply, grouped_split, to_messages,
+    tpr_at_fpr,
+)
 
 
 def test_plain_text_starting_with_bracket_stays_one_message():
@@ -41,3 +46,14 @@ def test_final_reply_is_dropped_but_earlier_replies_stay():
     u, a = {"role": "user", "content": "q"}, {"role": "assistant", "content": "r"}
     assert drop_final_reply([u, a, u, a]) == [u, a, u]
     assert drop_final_reply([u, a, u]) == [u, a, u]
+
+
+def test_best_cutoff_separates_shifted_scores():
+    y, s = np.array([0, 0, 1, 1]), np.array([-9.0, -8.0, -4.0, -3.0])
+    cut = best_cutoff(y, s)
+    assert -8 <= cut < -4 and ((s > cut) == y).all()
+
+
+def test_dev_splits_never_overlap_test_splits():
+    assert not set(DEV_SPLITS.values()) & set(SPLITS.values())
+    assert all(split == "validation" for _, split in DEV_SPLITS.values())
