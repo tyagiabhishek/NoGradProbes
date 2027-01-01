@@ -343,12 +343,13 @@ def train_probe(probe, Xtr, ytr, Xva, yva, lr=1e-3, weight_decay=1e-2, batch_siz
 
 def _mean_token_logits(probe, tokens, offsets, idx):
     """Run the probe on every token of the prompts in `idx`, then average within each prompt."""
+    device = probe.mu.device
     lengths = np.diff(offsets)[idx]
     rows = np.concatenate([np.arange(offsets[i], offsets[i + 1]) for i in idx])
-    owner = torch.as_tensor(np.repeat(np.arange(len(idx)), lengths))
-    scores = probe(torch.from_numpy(tokens[rows]).float())
-    sums = torch.zeros(len(idx)).index_add(0, owner, scores)
-    return sums / torch.as_tensor(lengths)
+    owner = torch.as_tensor(np.repeat(np.arange(len(idx)), lengths)).to(device)
+    scores = probe(torch.from_numpy(tokens[rows]).to(device).float())
+    sums = torch.zeros(len(idx), device=device).index_add(0, owner, scores)
+    return sums / torch.as_tensor(lengths, device=device)
 
 
 def train_token_probe(probe, tokens, offsets, y, train_idx, val_idx, lr=1e-3, weight_decay=1e-2,
@@ -356,6 +357,7 @@ def train_token_probe(probe, tokens, offsets, y, train_idx, val_idx, lr=1e-3, we
     """Like train_probe, but the probe scores every token and the scores are averaged.
 
     The loss sees one averaged score per prompt, so no single token is ever given a label.
+    Runs on whichever device the probe is on. With ~18,000 tokens per batch, the GPU helps.
     """
     y = torch.as_tensor(y).float()
     total, squares, count = 0.0, 0.0, 0
@@ -363,11 +365,11 @@ def train_token_probe(probe, tokens, offsets, y, train_idx, val_idx, lr=1e-3, we
         rows = np.concatenate([tokens[offsets[i] : offsets[i + 1]] for i in part]).astype(np.float64)
         total, squares, count = total + rows.sum(0), squares + (rows**2).sum(0), count + len(rows)
     mean = total / count
-    probe.mu.copy_(torch.as_tensor(mean))
-    probe.sd.copy_(torch.as_tensor(np.sqrt(np.maximum(squares / count - mean**2, 0))).clamp(min=1e-6))
+    probe.mu.copy_(torch.as_tensor(mean).float())
+    probe.sd.copy_(torch.as_tensor(np.sqrt(np.maximum(squares / count - mean**2, 0))).float().clamp(min=1e-6))
     return _fit(probe, lambda idx: _mean_token_logits(probe, tokens, offsets, train_idx[idx.numpy()]),
                 lambda: torch.as_tensor(predict_tokens(probe, tokens, offsets, val_idx)),
-                y[train_idx], y[val_idx], lr, weight_decay, batch_size, max_epochs, patience, seed)
+                y[train_idx].to(probe.mu.device), y[val_idx], lr, weight_decay, batch_size, max_epochs, patience, seed)
 
 
 @torch.no_grad()
@@ -381,7 +383,7 @@ def predict_tokens(probe, tokens, offsets, idx=None, batch_size=128):
     """One score per prompt: the average of its token logits. Scores all prompts by default."""
     idx = np.arange(len(offsets) - 1) if idx is None else np.asarray(idx)
     parts = [idx[i : i + batch_size] for i in range(0, len(idx), batch_size)]
-    return np.concatenate([_mean_token_logits(probe, tokens, offsets, p).numpy() for p in parts])
+    return np.concatenate([_mean_token_logits(probe, tokens, offsets, p).cpu().numpy() for p in parts])
 
 
 def diff_of_means(X, y):

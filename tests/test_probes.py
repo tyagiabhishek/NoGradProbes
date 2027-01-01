@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 import torch
 from sklearn.metrics import roc_auc_score
 
@@ -120,3 +121,15 @@ def test_token_probe_standardizes_with_training_tokens_only():
     used = tokens[:offsets[80]].astype("float32")
     np.testing.assert_allclose(p.mu.numpy(), used.mean(0), atol=1e-4)
     np.testing.assert_allclose(p.sd.numpy(), used.std(0), rtol=1e-3)
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs an Apple GPU")
+def test_token_probe_gives_the_same_scores_on_the_gpu():
+    tokens, offsets = toy_tokens(300)
+    y = (averages(tokens.astype("float32"), offsets)[:, 0] > 0).astype("int64")
+    out = []
+    for device in ("cpu", "mps"):
+        p = make_probe("mlp", 8, 0).to(device)
+        train_token_probe(p, tokens, offsets, y, np.arange(200), np.arange(200, 300), max_epochs=5)
+        out.append(predict_tokens(p, tokens, offsets))
+    np.testing.assert_allclose(*out, atol=1e-2)
