@@ -32,5 +32,19 @@
         "mt": 0.9440505149836965
       }
     }
+  },
+  "mlp": {
+    "position": "mean",
+    "layer": 15,
+    "average_first": {
+      "lr": 0.0001,
+      "weight_decay": 0.0,
+      "val_auroc": 0.9962728037840866
+    },
+    "probe_first": {
+      "lr": 0.001,
+      "weight_decay": 0.0,
+      "val_auroc": 0.9961467066658456
+    }
   }
 }

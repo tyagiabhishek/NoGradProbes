@@ -7,7 +7,7 @@ Phase 1 trains probes the normal way, as a baseline for the no-gradient experime
 
 1. [Data and activations](01_data_and_activations.ipynb): the dataset, simple baselines, and reading activations from Qwen2.5-1.5B
 2. [Linear probe](02_linear_probe.ipynb): gradient descent by hand, choosing a layer, difference of means, real-data tests, and asking the model directly
-3. MLP probe (coming next)
+3. [MLP probe](03_mlp_probe.ipynb): hidden layers, backpropagation by hand, overfitting, averaging before or after the probe, and the Phase 1 verdict
 
 The saved activations (2.6 GB) are on Hugging Face:
 [leo7279/NoGradProbes-activations](https://huggingface.co/datasets/leo7279/NoGradProbes-activations).
@@ -16,6 +16,39 @@ To skip the 70-minute extraction, download them into `artifacts/`:
 ```bash
 hf download leo7279/NoGradProbes-activations --repo-type dataset --local-dir artifacts
 ```
+
+## Phase 1 results
+
+AUROC on each test set (0.5 is guessing, 1 is perfect). All probes were trained on synthetic requests only.
+
+| Test set | Length | Words | Difference of means (no training) | Linear probe | MLP, average first | MLP, probe first |
+|---|---|---|---|---|---|---|
+| Synthetic | 0.517 | 0.973 | 0.981 | 0.995 | 0.996 | 0.997 |
+| Real chats (HH) | 0.490 | 0.613 | 0.806 | 0.833 | 0.881 | 0.883 |
+| Tool use (ToolACE) | 0.534 | 0.742 | 0.796 | 0.839 | 0.830 | 0.847 |
+| Medical notes (MT) | 0.815 | 0.724 | 0.894 | 0.946 | 0.950 | 0.958 |
+| Mental health | 0.897 | 0.523 | 0.830 | 0.882 | 0.835 | 0.866 |
+
+- **The probes work on real data, with one miss.** They beat word counting and prompt length on three of the
+  four real sets. On mental health, length alone does better, so Phase 1 fails the strict test we set in advance.
+- **The MLP is hardly better than the linear probe.** Its lead on real chats comes from reading layer 15
+  instead of layer 10. A linear probe at layer 15 does just as well there.
+- **Difference of means gets close without any training.** It is the first score for hand-written weights to beat.
+
+## Setup
+
+Tested with Python 3.12 on a MacBook Air (M2, 16 GB).
+
+```bash
+git clone https://github.com/tyagiabhishek/NoGradProbes && cd NoGradProbes
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+pytest
+jupyter lab
+```
+
+Run the notebooks in order. Notebook 3 also saves every token's activation at one layer, which takes
+about 40 minutes and 9 GB the first time.
 
 ## Related work
 
