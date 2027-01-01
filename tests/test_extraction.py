@@ -5,7 +5,7 @@ import pytest
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from probe_utils import extract, format_prompt, load_activations, save_activations
+from probe_utils import extract, extract_tokens, format_prompt, load_activations, save_activations
 
 TINY = "trl-internal-testing/tiny-Qwen2ForCausalLM-2.5"
 
@@ -73,3 +73,32 @@ def test_saved_activations_load_back_by_layer(tmp_path, monkeypatch):
     X, y = load_activations("demo", "mean", 1)
     assert X.dtype == np.float32 and y.tolist() == [0, 1, 1]
     np.testing.assert_array_equal(X, acts["mean"][:, 1].astype("float32"))
+
+
+def test_token_rows_average_to_the_saved_mean(tiny):
+    prompts = ["short prompt", "a much longer prompt " * 20, "medium length prompt here"]
+    want = extract(*tiny, prompts)["mean"]
+    for layer in (0, 1):
+        tokens, offsets = extract_tokens(*tiny, prompts, layer, max_batch_tokens=40)
+        assert tokens.dtype == np.float16 and len(offsets) == 4 and offsets[-1] == len(tokens)
+        for i in range(3):
+            rows = tokens[offsets[i]:offsets[i + 1]].astype("float32")
+            np.testing.assert_allclose(rows.mean(0), want[i, layer], atol=1e-2)
+
+
+def test_extract_tokens_stops_after_its_layer_and_cleans_up(tiny):
+    layers, ran = tiny[0].model.layers, []
+    spy = layers[1].register_forward_pre_hook(lambda *a: ran.append(1))
+    before = [len(layer._forward_hooks) for layer in layers]
+    try:
+        extract_tokens(*tiny, ["hello there"], 0)
+    finally:
+        spy.remove()
+    assert ran == [] and [len(layer._forward_hooks) for layer in layers] == before
+
+
+def test_extract_tokens_can_write_straight_to_disk(tiny, tmp_path):
+    prompts = ["hello there", "one two three four"]
+    want, _ = extract_tokens(*tiny, prompts, 0)
+    extract_tokens(*tiny, prompts, 0, path=tmp_path / "x.npy")
+    np.testing.assert_array_equal(np.load(tmp_path / "x.npy"), want)

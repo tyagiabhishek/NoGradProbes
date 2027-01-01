@@ -195,6 +195,58 @@ def extract(model, tokenizer, prompts, max_batch_tokens=2048, progress=False):
     return out
 
 
+class _Stop(Exception):
+    """Raised inside a hook to skip the layers we don't need."""
+
+
+@torch.no_grad()
+def extract_tokens(model, tokenizer, prompts, layer, path=None, max_batch_tokens=2048, progress=False):
+    """Keep every token's activation at one layer, except each prompt's first token.
+
+    Returns `tokens`, float16 (total_tokens, d_model), and `offsets`, so that prompt i owns
+    rows offsets[i] to offsets[i + 1]. With `path`, rows go straight to a .npy file on disk.
+    """
+    ids = tokenizer(prompts, add_special_tokens=False)["input_ids"]
+    lengths = np.array([len(x) for x in ids])
+    if lengths.min() < 2:
+        raise ValueError("Every prompt needs at least 2 tokens, because the first is skipped")
+    offsets = np.concatenate([[0], np.cumsum(lengths - 1)])
+    shape = (int(offsets[-1]), model.config.hidden_size)
+    if path is None:
+        tokens = np.zeros(shape, dtype=np.float16)
+    else:
+        tokens = np.lib.format.open_memmap(path, mode="w+", dtype=np.float16, shape=shape)
+    caught = {}
+
+    def hook(module, inputs, output):
+        caught["h"] = output[0] if isinstance(output, tuple) else output
+        raise _Stop
+
+    handle = model.model.layers[layer].register_forward_hook(hook)
+    try:
+        for batch in tqdm(length_batches(list(lengths), max_batch_tokens), disable=not progress):
+            input_ids = torch.zeros(len(batch), int(lengths[batch].max()), dtype=torch.long)
+            for row, i in enumerate(batch):  # right padding
+                input_ids[row, : lengths[i]] = torch.tensor(ids[i])
+            mask = (torch.arange(input_ids.shape[1]) < torch.tensor(lengths[batch])[:, None]).long()
+            try:
+                model.model(input_ids=input_ids.to(model.device), attention_mask=mask.to(model.device),
+                            use_cache=False)
+            except _Stop:
+                pass
+            h = caught.pop("h").float().cpu().numpy().astype(np.float16)
+            for row, i in enumerate(batch):
+                rows = h[row, 1 : lengths[i]]
+                if not np.isfinite(rows).all():
+                    raise FloatingPointError(f"NaN or infinite activations in prompt {i}")
+                tokens[offsets[i] : offsets[i + 1]] = rows
+    finally:
+        handle.remove()
+    if path is not None:
+        tokens.flush()
+    return tokens, offsets
+
+
 def save_activations(name, acts, labels):
     """Write one file per position and layer. Labels go last, marking the split complete."""
     folder = ACTIVATIONS / name
@@ -245,6 +297,35 @@ def make_probe(kind, d, seed):
     return {"linear": LinearProbe, "mlp": MLPProbe}[kind](d)
 
 
+def _fit(probe, score_train, score_val, ytr, yva, lr, weight_decay, batch_size, max_epochs,
+         patience, seed):
+    """The training loop both kinds of probe share.
+
+    `score_train(idx)` gives the logits of some training requests, `score_val()` those of all
+    validation requests.
+    """
+    opt = torch.optim.AdamW(probe.parameters(), lr=lr, weight_decay=weight_decay)
+    order = torch.Generator().manual_seed(seed)
+    log, best = {"train_loss": [], "val_loss": [], "best_epoch": 0}, None
+    for epoch in range(max_epochs):
+        total = 0.0
+        for idx in torch.randperm(len(ytr), generator=order).split(batch_size):
+            loss = bce(score_train(idx), ytr[idx])
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            total += loss.item() * len(idx)
+        log["train_loss"].append(total / len(ytr))
+        with torch.no_grad():
+            log["val_loss"].append(bce(score_val(), yva).item())
+        if best is None or log["val_loss"][-1] < log["val_loss"][log["best_epoch"]]:
+            log["best_epoch"], best = epoch, copy.deepcopy(probe.state_dict())
+        elif epoch - log["best_epoch"] >= patience:
+            break
+    probe.load_state_dict(best)
+    return log
+
+
 def train_probe(probe, Xtr, ytr, Xva, yva, lr=1e-3, weight_decay=1e-2, batch_size=128,
                 max_epochs=100, patience=10, seed=0):
     """Train with AdamW and stop once validation loss hasn't improved for `patience` epochs.
@@ -256,33 +337,51 @@ def train_probe(probe, Xtr, ytr, Xva, yva, lr=1e-3, weight_decay=1e-2, batch_siz
     ytr, yva = torch.as_tensor(ytr).float(), torch.as_tensor(yva).float()
     probe.mu.copy_(Xtr.mean(0))
     probe.sd.copy_(Xtr.std(0, correction=0).clamp(min=1e-6))
+    return _fit(probe, lambda idx: probe(Xtr[idx]), lambda: probe(Xva), ytr, yva,
+                lr, weight_decay, batch_size, max_epochs, patience, seed)
 
-    opt = torch.optim.AdamW(probe.parameters(), lr=lr, weight_decay=weight_decay)
-    order = torch.Generator().manual_seed(seed)
-    log, best = {"train_loss": [], "val_loss": [], "best_epoch": 0}, None
-    for epoch in range(max_epochs):
-        total = 0.0
-        for idx in torch.randperm(len(Xtr), generator=order).split(batch_size):
-            loss = bce(probe(Xtr[idx]), ytr[idx])
-            opt.zero_grad()
-            loss.backward()
-            opt.step()
-            total += loss.item() * len(idx)
-        log["train_loss"].append(total / len(Xtr))
-        with torch.no_grad():
-            log["val_loss"].append(bce(probe(Xva), yva).item())
-        if best is None or log["val_loss"][-1] < log["val_loss"][log["best_epoch"]]:
-            log["best_epoch"], best = epoch, copy.deepcopy(probe.state_dict())
-        elif epoch - log["best_epoch"] >= patience:
-            break
-    probe.load_state_dict(best)
-    return log
+
+def _mean_token_logits(probe, tokens, offsets, idx):
+    """Run the probe on every token of the prompts in `idx`, then average within each prompt."""
+    lengths = np.diff(offsets)[idx]
+    rows = np.concatenate([np.arange(offsets[i], offsets[i + 1]) for i in idx])
+    owner = torch.as_tensor(np.repeat(np.arange(len(idx)), lengths))
+    scores = probe(torch.from_numpy(tokens[rows]).float())
+    sums = torch.zeros(len(idx)).index_add(0, owner, scores)
+    return sums / torch.as_tensor(lengths)
+
+
+def train_token_probe(probe, tokens, offsets, y, train_idx, val_idx, lr=1e-3, weight_decay=1e-2,
+                      batch_size=128, max_epochs=100, patience=10, seed=0):
+    """Like train_probe, but the probe scores every token and the scores are averaged.
+
+    The loss sees one averaged score per prompt, so no single token is ever given a label.
+    """
+    y = torch.as_tensor(y).float()
+    total, squares, count = 0.0, 0.0, 0
+    for part in np.array_split(train_idx, max(1, len(train_idx) // 256)):
+        rows = np.concatenate([tokens[offsets[i] : offsets[i + 1]] for i in part]).astype(np.float64)
+        total, squares, count = total + rows.sum(0), squares + (rows**2).sum(0), count + len(rows)
+    mean = total / count
+    probe.mu.copy_(torch.as_tensor(mean))
+    probe.sd.copy_(torch.as_tensor(np.sqrt(np.maximum(squares / count - mean**2, 0))).clamp(min=1e-6))
+    return _fit(probe, lambda idx: _mean_token_logits(probe, tokens, offsets, train_idx[idx.numpy()]),
+                lambda: torch.as_tensor(predict_tokens(probe, tokens, offsets, val_idx)),
+                y[train_idx], y[val_idx], lr, weight_decay, batch_size, max_epochs, patience, seed)
 
 
 @torch.no_grad()
 def predict(probe, X):
     """Logits: above 0 means the probe leans towards high-stakes."""
     return probe(torch.as_tensor(X).float()).numpy()
+
+
+@torch.no_grad()
+def predict_tokens(probe, tokens, offsets, idx=None, batch_size=128):
+    """One score per prompt: the average of its token logits. Scores all prompts by default."""
+    idx = np.arange(len(offsets) - 1) if idx is None else np.asarray(idx)
+    parts = [idx[i : i + batch_size] for i in range(0, len(idx), batch_size)]
+    return np.concatenate([_mean_token_logits(probe, tokens, offsets, p).numpy() for p in parts])
 
 
 def diff_of_means(X, y):

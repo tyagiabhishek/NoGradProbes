@@ -2,7 +2,9 @@ import numpy as np
 import torch
 from sklearn.metrics import roc_auc_score
 
-from probe_utils import LinearProbe, MLPProbe, diff_of_means, make_probe, predict, train_probe
+from probe_utils import (
+    LinearProbe, MLPProbe, diff_of_means, make_probe, predict, predict_tokens, train_probe, train_token_probe,
+)
 
 
 def toy(n=2000, d=8, seed=0):
@@ -63,3 +65,58 @@ def test_diff_of_means_direction():
     X = np.array([[0., 0], [0, 2], [4, 0], [4, 2]])
     w, b = diff_of_means(X, np.array([0, 0, 1, 1]))
     assert w.tolist() == [4, 0] and b == -8
+
+
+def toy_tokens(n=600, d=8, seed=0):
+    """Prompts of 2 to 9 tokens each."""
+    rng = np.random.default_rng(seed)
+    offsets = np.concatenate([[0], np.cumsum(rng.integers(2, 10, n))])
+    return rng.normal(size=(offsets[-1], d)).astype("float16"), offsets
+
+
+def averages(values, offsets):
+    return np.array([values[a:b].mean(0) for a, b in zip(offsets, offsets[1:])])
+
+
+def test_order_of_averaging_matters_only_for_the_mlp():
+    tokens, offsets = toy_tokens(50)
+    X = averages(tokens.astype("float32"), offsets)
+    gap = {k: np.abs(predict_tokens(p, tokens, offsets) - predict(p, X)).max()
+           for k in ("linear", "mlp") for p in [make_probe(k, 8, 0)]}
+    assert gap["linear"] < 1e-5 and gap["mlp"] > 1e-3
+
+
+def test_predict_tokens_matches_a_plain_loop_in_any_order():
+    tokens, offsets = toy_tokens(50)
+    p = make_probe("mlp", 8, 0)
+    want = averages(predict(p, tokens), offsets)
+    np.testing.assert_allclose(predict_tokens(p, tokens, offsets, batch_size=7), want, atol=1e-5)
+    idx = np.array([31, 2, 17])
+    np.testing.assert_allclose(predict_tokens(p, tokens, offsets, idx), want[idx], atol=1e-5)
+
+
+def test_token_probe_finds_what_averaging_hides():
+    # high-stakes prompts contain tokens of +3 and -3, which cancel out in the average
+    tokens, offsets = toy_tokens(1200)
+    y = np.random.default_rng(1).integers(0, 2, 1200)
+    for i in np.flatnonzero(y):
+        a = offsets[i]
+        tokens[a, 0], tokens[a + 1, 0] = 3, -3
+    tr, va = np.arange(900), np.arange(900, 1200)
+    first, later = make_probe("mlp", 8, 0), make_probe("mlp", 8, 0)
+    train_token_probe(first, tokens, offsets, y, tr, va)
+    X = averages(tokens.astype("float32"), offsets)
+    train_probe(later, X[tr], y[tr], X[va], y[va])
+    a = roc_auc_score(y[va], predict_tokens(first, tokens, offsets, va))
+    b = roc_auc_score(y[va], predict(later, X[va]))
+    assert a > 0.9 and a > b + 0.1
+
+
+def test_token_probe_standardizes_with_training_tokens_only():
+    tokens, offsets = toy_tokens(100)
+    tokens[offsets[80]:] += 50
+    p = make_probe("linear", 8, 0)
+    train_token_probe(p, tokens, offsets, np.arange(100) % 2, np.arange(80), np.arange(80, 100), max_epochs=1)
+    used = tokens[:offsets[80]].astype("float32")
+    np.testing.assert_allclose(p.mu.numpy(), used.mean(0), atol=1e-4)
+    np.testing.assert_allclose(p.sd.numpy(), used.std(0), rtol=1e-3)
