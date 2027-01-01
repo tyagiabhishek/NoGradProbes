@@ -133,3 +133,14 @@ def test_token_probe_gives_the_same_scores_on_the_gpu():
         train_token_probe(p, tokens, offsets, y, np.arange(200), np.arange(200, 300), max_epochs=5)
         out.append(predict_tokens(p, tokens, offsets))
     np.testing.assert_allclose(*out, atol=1e-2)
+
+
+def test_running_out_of_epochs_warns_unless_early_stopping_is_off(recwarn):
+    X = toy(400)
+    y = (X[:, 0] > 0).astype("int64")
+    data = X[:300], y[:300], X[300:], y[300:]
+    with pytest.warns(UserWarning, match="still improving"):
+        train_probe(make_probe("linear", 8, 0), *data, lr=1e-4, max_epochs=12, patience=5)
+    recwarn.clear()
+    train_probe(make_probe("linear", 8, 0), *data, lr=1e-4, max_epochs=12, patience=10**9)
+    assert len(recwarn) == 0

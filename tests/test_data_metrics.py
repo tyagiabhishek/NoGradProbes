@@ -57,3 +57,12 @@ def test_best_cutoff_separates_shifted_scores():
 def test_dev_splits_never_overlap_test_splits():
     assert not set(DEV_SPLITS.values()) & set(SPLITS.values())
     assert all(split == "validation" for _, split in DEV_SPLITS.values())
+
+
+def test_every_split_the_notebooks_load_is_extracted_by_notebook_1():
+    import json
+    from pathlib import Path
+    cells = json.loads(Path("01_data_and_activations.ipynb").read_text())["cells"]
+    code = ["".join(c["source"]) for c in cells if c["cell_type"] == "code"]
+    saving = next(c for c in code if "save_activations(name" in c)
+    assert "DEV_SPLITS" in saving

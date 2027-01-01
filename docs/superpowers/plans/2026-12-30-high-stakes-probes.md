@@ -213,6 +213,6 @@ def test_diff_of_means_direction():
   - The layer was chosen for average first, which slightly favors it. Say so in the notebook.
 - [ ] **Step 3:** Show overfitting: training and validation loss with early stopping turned off, using 500 training examples and then all of them.
 - [ ] **Step 4:** Train seeds 0-4 for both MLP versions, then score the test sets. Report each MLP minus linear AUROC, and probe first minus average first, per test set, with paired bootstrap intervals.
-- [ ] **Step 5:** Apply the spec's "good results" check: take the probe with the higher validation AUROC; its AUROC minus TF-IDF's must have an interval above zero on all four real test sets. Report pass or fail as it comes out.
+- [ ] **Step 5:** Apply the spec's "good results" check: take the probe with the higher validation AUROC; its AUROC minus TF-IDF's, and minus length's, must have an interval above zero on all four real test sets. Report pass or fail as it comes out.
 - [ ] **Step 6:** Execute, write the interpretation cells, and add the results table and setup instructions to the README.
 - [ ] **Step 7:** Run `pytest tests/ -v`, then execute notebooks 2 and 3 again from saved activations. Expected: all pass, and AUROCs within 0.01 of the first run. Commit: `Add notebook 3 and Phase 1 results`

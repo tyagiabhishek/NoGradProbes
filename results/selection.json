@@ -3,8 +3,8 @@
     "position": "mean",
     "layer": 10,
     "lr": 0.0001,
-    "weight_decay": 0.0,
-    "val_auroc": 0.9961408416836017,
+    "weight_decay": 0.01,
+    "val_auroc": 0.9963578460266211,
     "other_position": "last",
     "other_layer": 16
   },
@@ -22,14 +22,14 @@
     "layer": 10,
     "dev_auroc": {
       "mean": {
-        "anthropic_hh": 0.8340322430342,
-        "toolace": 0.834622248661511,
-        "mt": 0.938823042285596
+        "anthropic_hh": 0.8387382350200354,
+        "toolace": 0.8319452706722188,
+        "mt": 0.9385124993530356
       },
       "last": {
-        "anthropic_hh": 0.8729692790358152,
-        "toolace": 0.7368753718024985,
-        "mt": 0.9440505149836965
+        "anthropic_hh": 0.8623458515826423,
+        "toolace": 0.7102171326591316,
+        "mt": 0.9290409399099426
       }
     }
   },
@@ -44,7 +44,7 @@
     "probe_first": {
       "lr": 0.001,
       "weight_decay": 0.0,
-      "val_auroc": 0.9961467066658456
+      "val_auroc": 0.9961437741747237
     }
   }
 }

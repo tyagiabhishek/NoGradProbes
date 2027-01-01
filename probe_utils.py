@@ -2,6 +2,7 @@
 
 import copy
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -322,12 +323,15 @@ def _fit(probe, score_train, score_val, ytr, yva, lr, weight_decay, batch_size, 
             log["best_epoch"], best = epoch, copy.deepcopy(probe.state_dict())
         elif epoch - log["best_epoch"] >= patience:
             break
+    else:
+        if patience < max_epochs:  # otherwise early stopping was switched off on purpose
+            warnings.warn(f"Stopped at max_epochs={max_epochs} while validation loss was still improving")
     probe.load_state_dict(best)
     return log
 
 
 def train_probe(probe, Xtr, ytr, Xva, yva, lr=1e-3, weight_decay=1e-2, batch_size=128,
-                max_epochs=100, patience=10, seed=0):
+                max_epochs=1000, patience=10, seed=0):
     """Train with AdamW and stop once validation loss hasn't improved for `patience` epochs.
 
     The probe ends up with the weights from its best epoch. Runs on the CPU, which suits
@@ -353,7 +357,7 @@ def _mean_token_logits(probe, tokens, offsets, idx):
 
 
 def train_token_probe(probe, tokens, offsets, y, train_idx, val_idx, lr=1e-3, weight_decay=1e-2,
-                      batch_size=128, max_epochs=100, patience=10, seed=0):
+                      batch_size=128, max_epochs=1000, patience=10, seed=0):
     """Like train_probe, but the probe scores every token and the scores are averaged.
 
     The loss sees one averaged score per prompt, so no single token is ever given a label.

@@ -17,23 +17,29 @@ To skip the 70-minute extraction, download them into `artifacts/`:
 hf download leo7279/NoGradProbes-activations --repo-type dataset --local-dir artifacts
 ```
 
+The download doesn't include the three small development sets yet. Notebook 1 creates them in about 15 minutes.
+
 ## Phase 1 results
 
 AUROC on each test set (0.5 is guessing, 1 is perfect). All probes were trained on synthetic requests only.
+Trained probes show the average of 5 random seeds. Intervals and seed ranges are in the notebooks.
 
-| Test set | Length | Words | Difference of means (no training) | Linear probe | MLP, average first | MLP, probe first |
+| Test set | Length | Words | Difference of means (layer 10) | Linear probe (layer 10) | MLP, average first (layer 15) | MLP, probe first (layer 15) |
 |---|---|---|---|---|---|---|
-| Synthetic | 0.517 | 0.973 | 0.981 | 0.995 | 0.996 | 0.997 |
-| Real chats (HH) | 0.490 | 0.613 | 0.806 | 0.833 | 0.881 | 0.883 |
-| Tool use (ToolACE) | 0.534 | 0.742 | 0.796 | 0.839 | 0.830 | 0.847 |
-| Medical notes (MT) | 0.815 | 0.724 | 0.894 | 0.946 | 0.950 | 0.958 |
-| Mental health | 0.897 | 0.523 | 0.830 | 0.882 | 0.835 | 0.866 |
+| Synthetic | 0.517 | 0.973 | 0.981 | 0.995 | 0.997 | 0.997 |
+| Real chats (HH) | 0.490 | 0.613 | 0.806 | 0.836 | 0.883 | 0.884 |
+| Tool use (ToolACE) | 0.534 | 0.742 | 0.796 | 0.822 | 0.832 | 0.843 |
+| Medical notes (MT) | 0.815 | 0.724 | 0.894 | 0.944 | 0.949 | 0.957 |
+| Mental health | 0.897 | 0.523 | 0.830 | 0.882 | 0.834 | 0.852 |
 
-- **The probes work on real data, with one miss.** They beat word counting and prompt length on three of the
-  four real sets. On mental health, length alone does better, so Phase 1 fails the strict test we set in advance.
+- **The probes work on real data, with one miss.** The best probe on validation data, the linear one, beats word
+  counting and prompt length on three of the four real sets. On mental health it only ties with length, so
+  Phase 1 fails the strict test we set in advance.
 - **The MLP is hardly better than the linear probe.** Its lead on real chats comes from reading layer 15
-  instead of layer 10. A linear probe at layer 15 does just as well there.
-- **Difference of means gets close without any training.** It is the first score for hand-written weights to beat.
+  instead of layer 10. A linear probe at layer 15 does just as well there (0.885).
+- **Difference of means gets close without gradient descent.** It subtracts the average low-stakes activation from
+  the average high-stakes one, after standardizing each number. It is the first score for hand-written weights to
+  beat, and it depends on the layer: on real chats, layer 15 gives 0.845.
 
 ## Setup
 
